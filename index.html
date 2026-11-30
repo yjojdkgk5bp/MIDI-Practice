@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MIDI 力道監測器 — Velocity Bar Monitor</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="status-dot" id="statusDot" aria-hidden="true"></span>
+        <div>
+          <h1>MIDI 力道監測器</h1>
+          <p class="subtitle" id="statusText">正在偵測 MIDI 裝置...</p>
+        </div>
+      </div>
+
+      <div class="device-controls">
+        <label class="select-wrap" for="midiSelect">
+          <span class="sr-only">選擇 MIDI 裝置</span>
+          <select id="midiSelect" disabled>
+            <option value="">未偵測到 MIDI 裝置</option>
+          </select>
+        </label>
+        <button id="reconnectBtn" class="btn btn-secondary" type="button" title="重新掃描 MIDI 裝置">
+          重新偵測
+        </button>
+        <button id="demoBtn" class="btn btn-accent" type="button" title="模擬彈奏測試圖表">
+          模擬彈奏
+        </button>
+        <button id="pauseBtn" class="btn btn-secondary" type="button">
+          暫停
+        </button>
+        <button id="clearBtn" class="btn btn-danger" type="button">
+          清除
+        </button>
+      </div>
+    </header>
+
+    <div id="browserWarning" class="banner warning hidden" role="alert">
+      此瀏覽器不支援 Web MIDI API。請使用 <strong>Chrome</strong>、<strong>Edge</strong> 或 <strong>Opera</strong>（並透過 HTTPS 或 localhost 開啟），或先點擊「模擬彈奏」體驗功能。
+    </div>
+
+    <section class="stats-grid" aria-label="力道統計">
+      <div class="stat-card">
+        <span class="stat-label">最新力道</span>
+        <div class="stat-value-row">
+          <span class="stat-value" id="statLatest">--</span>
+          <span class="stat-badge" id="statDynamic">--</span>
+        </div>
+        <span class="stat-sub" id="statNote">等待輸入</span>
+      </div>
+
+      <div class="stat-card">
+        <span class="stat-label">平均力道</span>
+        <div class="stat-value-row">
+          <span class="stat-value" id="statAvg">--</span>
+        </div>
+        <span class="stat-sub" id="statMinMax">最低 -- / 最高 --</span>
+      </div>
+
+      <div class="stat-card">
+        <span class="stat-label">目標範圍達標率</span>
+        <div class="stat-value-row">
+          <span class="stat-value" id="statInRange">--%</span>
+        </div>
+        <span class="stat-sub" id="statCount">共 0 音符</span>
+      </div>
+
+      <div class="stat-card">
+        <span class="stat-label">均勻度（標準差）</span>
+        <div class="stat-value-row">
+          <span class="stat-value" id="statStd">--</span>
+          <span class="stat-badge" id="statEvenness">--</span>
+        </div>
+        <span class="stat-sub">數值越小代表力道越平均</span>
+      </div>
+    </section>
+
+    <main class="chart-panel">
+      <div class="chart-header">
+        <div class="legend">
+          <span class="legend-item">
+            <span class="swatch" id="swatchLow"></span>
+            偏輕 (&lt; <strong id="legendMin">50</strong>)
+          </span>
+          <span class="legend-item">
+            <span class="swatch" id="swatchMid"></span>
+            目標範圍 (<strong id="legendRange">50–85</strong>)
+          </span>
+          <span class="legend-item">
+            <span class="swatch" id="swatchHigh"></span>
+            偏重 (&gt; <strong id="legendMax">85</strong>)
+          </span>
+        </div>
+        <div class="chart-toggles">
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggleValues" checked />
+            顯示數值
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggleNotes" />
+            顯示音名
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="toggleAvgLine" checked />
+            平均線
+          </label>
+        </div>
+      </div>
+
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="velocityChart" aria-label="MIDI 力道柱狀圖"></canvas>
+        <div class="empty-overlay" id="emptyOverlay">
+          <p class="empty-title">開始彈奏電鋼琴即可即時繪製力道柱狀圖</p>
+          <p class="empty-hint">也可以按鍵盤空白鍵 / 方向鍵，或點擊右上角「模擬彈奏」測試</p>
+        </div>
+      </div>
+    </main>
+
+    <section class="controls-panel" aria-label="範圍與顯示設定">
+      <div class="control-group">
+        <h2>目標力道範圍設定 (1 – 127)</h2>
+        <div class="range-grid">
+          <div class="range-item">
+            <div class="range-label-row">
+              <label for="minRange">下限（偏輕分界）</label>
+              <input type="number" id="minInput" min="1" max="126" value="50" />
+            </div>
+            <input type="range" id="minRange" min="1" max="126" value="50" />
+          </div>
+
+          <div class="range-item">
+            <div class="range-label-row">
+              <label for="maxRange">上限（偏重分界）</label>
+              <input type="number" id="maxInput" min="2" max="127" value="85" />
+            </div>
+            <input type="range" id="maxRange" min="2" max="127" value="85" />
+          </div>
+        </div>
+
+        <div class="presets">
+          <span class="presets-label">快速預設：</span>
+          <button type="button" class="preset-btn" data-min="15" data-max="35">pp (15–35)</button>
+          <button type="button" class="preset-btn" data-min="35" data-max="55">p (35–55)</button>
+          <button type="button" class="preset-btn" data-min="50" data-max="70">mp (50–70)</button>
+          <button type="button" class="preset-btn" data-min="65" data-max="85">mf (65–85)</button>
+          <button type="button" class="preset-btn" data-min="85" data-max="105">f (85–105)</button>
+          <button type="button" class="preset-btn" data-min="105" data-max="127">ff (105–127)</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <h2>顏色與圖表設定</h2>
+        <div class="color-row">
+          <label class="color-picker">
+            <span>偏輕顏色</span>
+            <input type="color" id="colorLow" value="#38bdf8" />
+          </label>
+          <label class="color-picker">
+            <span>目標範圍</span>
+            <input type="color" id="colorMid" value="#22c55e" />
+          </label>
+          <label class="color-picker">
+            <span>偏重顏色</span>
+            <input type="color" id="colorHigh" value="#f43f5e" />
+          </label>
+        </div>
+
+        <div class="bar-count-row">
+          <label for="barCountRange">
+            畫面顯示柱狀數量：<strong id="barCountValue">60</strong>
+          </label>
+          <input type="range" id="barCountRange" min="15" max="150" step="5" value="60" />
+        </div>
+
+        <div class="reset-row">
+          <button type="button" id="resetSettingsBtn" class="btn btn-secondary btn-sm">
+            恢復預設設定
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
