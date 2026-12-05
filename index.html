@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MIDI 力道監測器 — Velocity Bar Monitor</title>
+  <title>MIDI 練習監測器 — 力道 &amp; 連奏節拍捲簾</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -12,7 +12,7 @@
       <div class="brand">
         <span class="status-dot" id="statusDot" aria-hidden="true"></span>
         <div>
-          <h1>MIDI 力道監測器</h1>
+          <h1>MIDI 練習監測器</h1>
           <p class="subtitle" id="statusText">正在偵測 MIDI 裝置...</p>
         </div>
       </div>
@@ -39,9 +39,30 @@
       </div>
     </header>
 
+    <nav class="tab-bar" role="tablist" aria-label="功能分頁">
+      <button type="button" class="tab-btn active" id="tabBtnVelocity" role="tab" aria-selected="true" aria-controls="panelVelocity" data-tab="velocity">
+        <span class="tab-icon" aria-hidden="true">📊</span>
+        <span>力道監測</span>
+        <span class="tab-desc">強弱控制 &amp; 均勻度</span>
+      </button>
+      <button type="button" class="tab-btn" id="tabBtnLegato" role="tab" aria-selected="false" aria-controls="panelLegato" data-tab="legato">
+        <span class="tab-icon" aria-hidden="true">🎹</span>
+        <span>連奏 &amp; 節拍捲簾</span>
+        <span class="tab-desc">銜接品質 &amp; 拍點準度</span>
+      </button>
+      <button type="button" class="tab-btn" id="tabBtnSpatial" role="tab" aria-selected="false" aria-controls="panelSpatial" data-tab="spatial">
+        <span class="tab-icon" aria-hidden="true">🧭</span>
+        <span>空間感盲彈</span>
+        <span class="tab-desc">觸覺定位 &amp; 把位跨度</span>
+      </button>
+    </nav>
+
     <div id="browserWarning" class="banner warning hidden" role="alert">
       此瀏覽器不支援 Web MIDI API。請使用 <strong>Chrome</strong>、<strong>Edge</strong> 或 <strong>Opera</strong>（並透過 HTTPS 或 localhost 開啟），或先點擊「模擬彈奏」體驗功能。
     </div>
+
+    <!-- ==================== TAB 1: VELOCITY MONITOR ==================== -->
+    <div id="panelVelocity" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnVelocity">
 
     <section class="stats-grid" aria-label="力道統計">
       <div class="stat-card">
@@ -183,6 +204,344 @@
         </div>
       </div>
     </section>
+    </div>
+
+    <!-- ==================== TAB 2: LEGATO & RHYTHM ROLL ==================== -->
+    <div id="panelLegato" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtnLegato">
+      <section class="stats-grid" aria-label="連奏與節拍統計">
+        <div class="stat-card">
+          <span class="stat-label">最新銜接</span>
+          <div class="stat-value-row">
+            <span class="stat-value stat-value-sm" id="legatoLatest">--</span>
+            <span class="stat-badge" id="legatoLatestBadge">--</span>
+          </div>
+          <span class="stat-sub" id="legatoLatestPair">等待連續單音輸入</span>
+        </div>
+
+        <div class="stat-card">
+          <span class="stat-label">連奏乾淨率</span>
+          <div class="stat-value-row">
+            <span class="stat-value" id="legatoCleanRate">--%</span>
+          </div>
+          <span class="stat-sub" id="legatoBreakdown">斷開 0 · 重疊 0 · 共 0 次銜接</span>
+        </div>
+
+        <div class="stat-card">
+          <span class="stat-label">平均拍點誤差</span>
+          <div class="stat-value-row">
+            <span class="stat-value" id="timingAvg">--</span>
+            <span class="stat-badge" id="timingTrend">--</span>
+          </div>
+          <span class="stat-sub" id="timingHint">相對於最近拍線（越接近 0 越穩）</span>
+        </div>
+
+        <div class="stat-card">
+          <span class="stat-label">節拍與小節</span>
+          <div class="stat-value-row">
+            <span class="stat-value" id="tempoDisplay">72 BPM</span>
+            <span class="stat-badge" id="beatBadge">待機</span>
+          </div>
+          <span class="stat-sub" id="meterDisplay">4/4 拍 · 第一音自動對齊第 1 拍</span>
+        </div>
+      </section>
+
+      <main class="chart-panel">
+        <div class="chart-header">
+          <div class="legend">
+            <span class="legend-item">
+              <span class="swatch swatch-clean"></span>
+              乾淨連奏
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch-gap"></span>
+              斷開 (&gt; <strong id="legendGapMs">40</strong>ms)
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch-overlap"></span>
+              重疊過久 (&gt; <strong id="legendOverlapMs">70</strong>ms)
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch-beat"></span>
+              小節 / 拍線
+            </span>
+          </div>
+          <div class="chart-toggles">
+            <label class="checkbox-label">
+              <input type="checkbox" id="toggleLegatoMarks" checked />
+              銜接標示
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="toggleTimingDots" checked />
+              拍點偏移標記
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="toggleBeatGrid" checked />
+              小節 / 拍線
+            </label>
+          </div>
+        </div>
+
+        <div class="canvas-wrap roll-wrap" id="legatoCanvasWrap">
+          <canvas id="legatoRoll" aria-label="MIDI 連奏與節拍鋼琴捲簾"></canvas>
+          <div class="empty-overlay" id="legatoEmptyOverlay">
+            <p class="empty-title">開始彈奏電鋼琴即可即時顯示連奏銜接與拍點對齊</p>
+            <p class="empty-hint">未開節拍器時會自動以第一顆音對齊第 1 拍；也可用鍵盤 A S D F G H J K 按住/放開測試連奏</p>
+          </div>
+        </div>
+
+        <div class="roll-footer-tip">
+          <span>💡 慢練原則：先追求「不緊繃、斷開/重疊都在容許範圍內」，再慢慢調高 BPM。和弦同時按下與樂句休止會自動忽略，不會誤判。</span>
+        </div>
+      </main>
+
+      <section class="controls-panel" aria-label="連奏與節拍設定">
+        <div class="control-group">
+          <div class="group-header-row">
+            <h2>節拍與捲簾格線設定</h2>
+            <button type="button" id="metroBtn" class="btn btn-accent btn-sm">
+              ▶ 開啟節拍器
+            </button>
+          </div>
+
+          <div class="range-grid">
+            <div class="range-item">
+              <div class="range-label-row">
+                <label for="bpmRange">速度 (BPM)</label>
+                <input type="number" id="bpmInput" min="40" max="180" value="72" />
+              </div>
+              <input type="range" id="bpmRange" min="40" max="180" value="72" />
+            </div>
+
+            <div class="range-item">
+              <div class="range-label-row">
+                <label for="barsVisibleSelect">捲簾顯示範圍</label>
+              </div>
+              <select id="barsVisibleSelect" class="compact-select">
+                <option value="2">2 小節（放大細節）</option>
+                <option value="4" selected>4 小節（標準）</option>
+                <option value="6">6 小節（看長樂句）</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="presets">
+            <span class="presets-label">慢練速度：</span>
+            <button type="button" class="bpm-preset-btn preset-btn" data-bpm="56">56</button>
+            <button type="button" class="bpm-preset-btn preset-btn" data-bpm="66">66</button>
+            <button type="button" class="bpm-preset-btn preset-btn" data-bpm="72">72</button>
+            <button type="button" class="bpm-preset-btn preset-btn" data-bpm="84">84</button>
+            <button type="button" class="bpm-preset-btn preset-btn" data-bpm="96">96</button>
+            <button type="button" class="bpm-preset-btn preset-btn" data-bpm="112">112</button>
+          </div>
+
+          <div class="inline-select-row">
+            <label class="field-inline">
+              <span>拍號</span>
+              <select id="meterSelect" class="compact-select">
+                <option value="4" selected>4/4 拍</option>
+                <option value="3">3/4 拍</option>
+                <option value="2">2/4 拍</option>
+                <option value="6">6/8 拍</option>
+              </select>
+            </label>
+            <label class="field-inline">
+              <span>格線細分</span>
+              <select id="subdivSelect" class="compact-select">
+                <option value="1">每拍 (1/4)</option>
+                <option value="2" selected>半拍 (1/8)</option>
+              </select>
+            </label>
+            <button type="button" id="realignBeatBtn" class="btn btn-secondary btn-sm" title="下次彈奏的第一顆音重新對齊第 1 拍">
+              重新對齊第 1 拍
+            </button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <h2>連奏銜接容許範圍（防過度苛求）</h2>
+          <div class="range-grid">
+            <div class="range-item">
+              <div class="range-label-row">
+                <label for="gapThresholdRange">斷開門檻 (ms)</label>
+                <input type="number" id="gapThresholdInput" min="10" max="150" step="5" value="40" />
+              </div>
+              <input type="range" id="gapThresholdRange" min="10" max="150" step="5" value="40" />
+            </div>
+
+            <div class="range-item">
+              <div class="range-label-row">
+                <label for="overlapThresholdRange">重疊門檻 (ms)</label>
+                <input type="number" id="overlapThresholdInput" min="15" max="200" step="5" value="70" />
+              </div>
+              <input type="range" id="overlapThresholdRange" min="15" max="200" step="5" value="70" />
+            </div>
+          </div>
+
+          <div class="presets">
+            <span class="presets-label">寬鬆度：</span>
+            <button type="button" class="tol-preset-btn preset-btn" data-gap="60" data-overlap="95">新手寬鬆 (60 / 95ms)</button>
+            <button type="button" class="tol-preset-btn preset-btn" data-gap="40" data-overlap="70">標準連奏 (40 / 70ms)</button>
+            <button type="button" class="tol-preset-btn preset-btn" data-gap="25" data-overlap="45">精細控制 (25 / 45ms)</button>
+          </div>
+
+          <div class="reset-row">
+            <button type="button" id="resetLegatoBtn" class="btn btn-secondary btn-sm">
+              恢復連奏預設
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== TAB 3: SPATIAL BLIND TRAINING ==================== -->
+    <div id="panelSpatial" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtnSpatial">
+      <section class="stats-grid" aria-label="空間感練習統計">
+        <div class="stat-card">
+          <span class="stat-label">一次按對率</span>
+          <div class="stat-value-row">
+            <span class="stat-value" id="spatialAccuracy">--%</span>
+          </div>
+          <span class="stat-sub" id="spatialCount">完成 0 音（一次對 0）</span>
+        </div>
+
+        <div class="stat-card">
+          <span class="stat-label">連續一次命中</span>
+          <div class="stat-value-row">
+            <span class="stat-value" id="spatialStreak">0</span>
+            <span class="stat-badge" id="spatialBestStreak">最佳 0</span>
+          </div>
+          <span class="stat-sub">不計時，先摸黑鍵再下鍵</span>
+        </div>
+
+        <div class="stat-card">
+          <span class="stat-label">定位誤差（按錯時）</span>
+          <div class="stat-value-row">
+            <span class="stat-value" id="spatialAvgErr">--</span>
+            <span class="stat-badge" id="spatialErrBadge">--</span>
+          </div>
+          <span class="stat-sub">數值越小代表手距越精準</span>
+        </div>
+
+        <div class="stat-card">
+          <span class="stat-label">目前練習階段</span>
+          <div class="stat-value-row">
+            <span class="stat-value stat-value-sm" id="spatialModeLabel">階段 1</span>
+          </div>
+          <span class="stat-sub" id="spatialRangeLabel">觸覺找音 · C4–B4</span>
+        </div>
+      </section>
+
+      <main class="chart-panel spatial-stage-panel">
+        <div class="chart-header">
+          <div class="spatial-mode-pills" role="group" aria-label="練習階段選擇">
+            <button type="button" class="mode-pill active" data-spatial-mode="landmark">
+              階段 1：黑鍵觸覺找音
+            </button>
+            <button type="button" class="mode-pill" data-spatial-mode="fivefinger">
+              階段 2：五指把位盲彈
+            </button>
+            <button type="button" class="mode-pill" data-spatial-mode="interval">
+              階段 3：音程跨度盲彈
+            </button>
+          </div>
+          <div class="chart-toggles">
+            <label class="checkbox-label">
+              <input type="checkbox" id="toggleSpatialHint" checked />
+              觸覺 / 指法提示
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="toggleSpatialVoice" />
+              語音報音
+            </label>
+            <button type="button" id="spatialSkipBtn" class="btn btn-secondary btn-sm">
+              換一題
+            </button>
+          </div>
+        </div>
+
+        <div class="spatial-arena" id="spatialArena">
+          <div class="spatial-prompt-tag" id="spatialPromptTag">請不看鍵盤，先摸黑鍵群確認位置再按下</div>
+          <div class="spatial-target-main" id="spatialTargetMain">C4</div>
+          <div class="spatial-target-sub" id="spatialTargetSub">中央 C · 2 黑鍵群的左側白鍵</div>
+
+          <!-- Phrase strip for Stage 2 -->
+          <div class="spatial-phrase-strip hidden" id="spatialPhraseStrip" aria-label="五指樂句序列"></div>
+
+          <!-- Real-time spatial error / success feedback -->
+          <div class="spatial-feedback idle" id="spatialFeedback">
+            <span class="spatial-feedback-icon" id="spatialFeedbackIcon">🎹</span>
+            <span class="spatial-feedback-text" id="spatialFeedbackText">請在電鋼琴（或鍵盤 A–K）按下目標音</span>
+          </div>
+
+          <!-- Direction gauge when missed -->
+          <div class="spatial-direction-bar hidden" id="spatialDirectionBar">
+            <span class="dir-arrow" id="spatialDirArrow"></span>
+            <span class="dir-detail" id="spatialDirDetail"></span>
+          </div>
+        </div>
+
+        <div class="roll-footer-tip">
+          <span>💡 防歪原則：眼睛看螢幕或閉眼，<strong>先用手指輕觸黑鍵群確認位置再按下去</strong>。按錯時不要低頭看，直接依照畫面提示的「往左／往右移動幾鍵」修正，大腦的鍵盤空間地圖會建得最快！</span>
+        </div>
+      </main>
+
+      <section class="controls-panel" aria-label="空間感練習設定">
+        <div class="control-group">
+          <h2>音域與把位設定</h2>
+          <div class="inline-select-row">
+            <label class="field-inline">
+              <span>階段 1 音域</span>
+              <select id="spatialRangeSelect" class="compact-select">
+                <option value="c4-b4" selected>中央八度 (C4–B4)</option>
+                <option value="c3-c5">雙手常用區 (C3–C5)</option>
+                <option value="c3-b3">左手區 (C3–B3)</option>
+              </select>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="toggleSpatialSharps" />
+              包含黑鍵（升降記號）
+            </label>
+          </div>
+
+          <div class="inline-select-row">
+            <label class="field-inline">
+              <span>階段 2 五指把位</span>
+              <select id="spatialPositionSelect" class="compact-select">
+                <option value="C4" selected>右手 C 位 (C4–G4)</option>
+                <option value="G4">右手 G 位 (G4–D5)</option>
+                <option value="F4">右手 F 位 (F4–C5)</option>
+                <option value="D4">右手 D 位 (D4–A4)</option>
+                <option value="C3">左手 C 位 (C3–G3)</option>
+                <option value="random">每組隨機換把位</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <h2>階段 3 音程跨度設定</h2>
+          <div class="inline-select-row">
+            <label class="field-inline">
+              <span>跨度難度</span>
+              <select id="spatialIntervalSelect" class="compact-select">
+                <option value="basic" selected>基礎（二度 ～ 五度）</option>
+                <option value="wide">進階（二度 ～ 八度）</option>
+              </select>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="toggleSpatialShowNoteName" checked />
+              階段 3 同時顯示目標音名
+            </label>
+          </div>
+
+          <div class="reset-row">
+            <button type="button" id="resetSpatialStatsBtn" class="btn btn-secondary btn-sm">
+              重置空間感統計
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 
   <script src="app.js"></script>
